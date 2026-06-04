@@ -68,6 +68,12 @@ try {
 
     const recognition = new SpeechRecognition();
 
+    // Timing and metrics variables
+    let startTime = 0;
+    let firstTokenTime = 0;
+    let endTime = 0;
+    let fullTranscript = '';
+
     // --- Options Set by You ---
     recognition.lang = "${lang}";
     recognition.processLocally = ${isProcessLocally};
@@ -80,18 +86,23 @@ ${phrasesCode}
     // --------------------------
 
     recognition.onstart = () => {
+        startTime = performance.now();
+        firstTokenTime = 0;
         output.innerHTML = "<p>Listening... Speak into your microphone.</p>";
     };
 
     recognition.onresult = (event) => {
-        let transcript = '';
-
-        for (let i = event.resultIndex; i < event.results.length; ++i) {
-            transcript += event.results[i][0].transcript;
+        if (firstTokenTime === 0) {
+            firstTokenTime = performance.now();
+        }
+        
+        fullTranscript = '';
+        for (let i = 0; i < event.results.length; ++i) {
+            fullTranscript += event.results[i][0].transcript;
         }
         
         output.innerHTML = \`
-            <p><strong>Transcript:</strong> \${transcript}</p>
+            <p><strong>Transcript:</strong> \${fullTranscript}</p>
         \`;
     };
 
@@ -100,10 +111,27 @@ ${phrasesCode}
     };
 
     recognition.onend = () => {
+        endTime = performance.now();
+        
+        const coldStartMs = firstTokenTime ? (firstTokenTime - startTime).toFixed(2) : 0;
+        const e2eMs = (endTime - startTime).toFixed(2);
+        
+        const tokens = fullTranscript.trim().split(/\s+/).filter(word => word.length > 0).length;
+        const decodeTimeS = firstTokenTime ? (endTime - firstTokenTime) / 1000 : 0;
+        const tokensPerSec = decodeTimeS > 0 ? (tokens / decodeTimeS).toFixed(2) : 0;
+
+        const metricsHtml = \`
+            <div class="metrics">
+                <p><strong>Cold Start (Time to First Token):</strong> \${coldStartMs} ms</p>
+                <p><strong>Decoding Speed:</strong> \${tokensPerSec} tokens/sec (\${tokens} tokens)</p>
+                <p><strong>End-to-End Latency:</strong> \${e2eMs} ms</p>
+            </div>
+        \`;
+
         if (!${isProcessLocally}) {
-            output.innerHTML += "<p>(Recognition finished)</p>";
+            output.innerHTML += metricsHtml + "<p>(Recognition finished)</p>";
         } else {
-             output.innerHTML += "<p>(Restarting...)</p>";
+             output.innerHTML += metricsHtml + "<p>(Restarting...)</p>";
         }
     };
 
@@ -164,6 +192,12 @@ ${phrasesCode}
             const recognition = new SpeechRecognition();
             const audioTrack = audioTracks[0];
 
+            // Timing and metrics variables
+            let startTime = 0;
+            let firstTokenTime = 0;
+            let endTime = 0;
+            let fullTranscript = '';
+
             // Get phrases from the UI
             const SpeechRecognitionPhrase = window.SpeechRecognitionPhrase || window.webkitSpeechRecognitionPhrase;
             const phrases = SpeechRecognitionPhrase ? Array.from(phrasesContainer.querySelectorAll('.phrase-row')).map(row => {
@@ -187,26 +221,110 @@ ${phrasesCode}
             recognition.unspokenPunctuation = unspokenPunctuationCheck.checked;
 
             recognition.onstart = () => {
-                output.innerHTML = "<p>Listening to audio track...</p>";
-            };
-
-            recognition.onresult = (event) => {
-                let transcript = '';
-                for (let i = event.resultIndex; i < event.results.length; ++i) {
-                    transcript += event.results[i][0].transcript;
-                }
-                
+                startTime = performance.now();
+                firstTokenTime = 0;
+                metricsRendered = false;
                 output.innerHTML = `
-                    <p><strong>Transcript:</strong> ${transcript}</p>
+                    <div id="transcript-area"><p>Listening to audio track...</p></div>
+                    <div id="metrics-area"></div>
                 `;
             };
 
-            recognition.onerror = (event) => {
-                output.innerHTML = `<p><strong>Error:</strong> ${event.error}</p>`;
+            recognition.onresult = (event) => {
+                if (firstTokenTime === 0) {
+                    firstTokenTime = performance.now();
+                }
+                
+                fullTranscript = '';
+                for (let i = 0; i < event.results.length; ++i) {
+                    fullTranscript += event.results[i][0].transcript;
+                }
+                
+                const transcriptArea = document.getElementById('transcript-area');
+                if (transcriptArea) {
+                    transcriptArea.innerHTML = `<p><strong>Transcript:</strong> ${fullTranscript}</p>`;
+                }
+
+                if (metricsRendered) {
+                    // Update metrics if more results trickle in after we thought we were done
+                    endTime = performance.now();
+                    updateMetricsArea();
+                } else if (typeof resetResultDebounce === 'function') {
+                    resetResultDebounce();
+                }
             };
 
+            recognition.onerror = (event) => {
+                const transcriptArea = document.getElementById('transcript-area');
+                if (transcriptArea) {
+                    transcriptArea.innerHTML += `<p><strong>Error:</strong> ${event.error}</p>`;
+                } else {
+                    output.innerHTML += `<p><strong>Error:</strong> ${event.error}</p>`;
+                }
+            };
+
+            const updateMetricsArea = () => {
+                if (endTime === 0) endTime = performance.now();
+                
+                const coldStartMs = firstTokenTime ? (firstTokenTime - startTime).toFixed(2) : 0;
+                const e2eMs = (endTime - startTime).toFixed(2);
+                
+                const tokens = fullTranscript.trim().split(/\s+/).filter(word => word.length > 0).length;
+                const decodeTimeS = firstTokenTime ? (endTime - firstTokenTime) / 1000 : 0;
+                const tokensPerSec = decodeTimeS > 0 ? (tokens / decodeTimeS).toFixed(2) : 0;
+
+                const metricsHtml = `
+                    <div class="metrics">
+                        <p><strong>Cold Start (Time to First Token):</strong> ${coldStartMs} ms</p>
+                        <p><strong>Decoding Speed:</strong> ${tokensPerSec} tokens/sec (${tokens} tokens)</p>
+                        <p><strong>End-to-End Latency:</strong> ${e2eMs} ms</p>
+                    </div>
+                `;
+                
+                const metricsArea = document.getElementById('metrics-area');
+                if (metricsArea) {
+                    metricsArea.innerHTML = metricsHtml + "<p>(Audio track recognition finished)</p>";
+                }
+            };
+
+            let metricsRendered = false;
+            let resultDebounceTimer = null;
+
+            const renderMetrics = () => {
+                if (metricsRendered) return;
+                metricsRendered = true;
+
+                updateMetricsArea();
+                
+                // Clean up listeners
+                audioSource.removeEventListener('ended', handleAudioPlaybackEnded);
+                audioSource.removeEventListener('pause', handleAudioPlaybackEnded);
+                
+                // Now that we are confident no more results are coming (or we timed out),
+                // safely tell the recognition engine to stop if it hasn't already.
+                try { recognition.stop(); } catch(e) {}
+            };
+
+            const handleAudioPlaybackEnded = () => {
+                resetResultDebounce();
+            };
+
+            const resetResultDebounce = () => {
+                clearTimeout(resultDebounceTimer);
+                // Only start the finish timer if the audio has actually stopped playing
+                if (audioSource.ended || audioSource.paused) {
+                    resultDebounceTimer = setTimeout(() => {
+                        renderMetrics();
+                    }, 2500); // Wait 2.5 seconds after audio ends or last result
+                }
+            };
+
+            audioSource.addEventListener('ended', handleAudioPlaybackEnded);
+            audioSource.addEventListener('pause', handleAudioPlaybackEnded);
+
             recognition.onend = () => {
-                output.innerHTML += "<p>(Audio track recognition finished)</p>";
+                endTime = performance.now();
+                renderMetrics();
             };
 
             // The correct way to start recognition with a track is via the start() method.
