@@ -86,6 +86,7 @@ ${phrasesCode}
     // --------------------------
 
     recognition.onstart = () => {
+        performance.mark('speech-recognition-onstart');
         startTime = performance.now();
         firstTokenTime = 0;
         output.innerHTML = "<p>Listening... Speak into your microphone.</p>";
@@ -93,7 +94,9 @@ ${phrasesCode}
 
     recognition.onresult = (event) => {
         if (firstTokenTime === 0) {
+            performance.mark('speech-recognition-first-token');
             firstTokenTime = performance.now();
+            performance.measure('SpeechRecognition (TFTT)', 'speech-recognition-start', 'speech-recognition-first-token');
         }
         
         fullTranscript = '';
@@ -111,12 +114,16 @@ ${phrasesCode}
     };
 
     recognition.onend = () => {
-        endTime = performance.now();
+        if (endTime === 0) {
+            performance.mark('speech-recognition-end');
+            endTime = performance.now();
+            performance.measure('SpeechRecognition (end to end)', 'speech-recognition-start', 'speech-recognition-end');
+        }
         
         const coldStartMs = firstTokenTime ? (firstTokenTime - startTime).toFixed(2) : 0;
         const e2eMs = (endTime - startTime).toFixed(2);
         
-        const tokens = fullTranscript.trim().split(/\s+/).filter(word => word.length > 0).length;
+        const tokens = fullTranscript.trim().split(/\\s+/).filter(word => word.length > 0).length;
         const decodeTimeS = firstTokenTime ? (endTime - firstTokenTime) / 1000 : 0;
         const tokensPerSec = decodeTimeS > 0 ? (tokens / decodeTimeS).toFixed(2) : 0;
 
@@ -136,6 +143,7 @@ ${phrasesCode}
     };
 
     // Start the recognition
+    performance.mark('speech-recognition-start');
     recognition.start();
 
 } catch (e) {
@@ -221,6 +229,7 @@ ${phrasesCode}
             recognition.unspokenPunctuation = unspokenPunctuationCheck.checked;
 
             recognition.onstart = () => {
+                performance.mark('speech-recognition-onstart');
                 startTime = performance.now();
                 firstTokenTime = 0;
                 metricsRendered = false;
@@ -232,7 +241,9 @@ ${phrasesCode}
 
             recognition.onresult = (event) => {
                 if (firstTokenTime === 0) {
+                    performance.mark('speech-recognition-first-token');
                     firstTokenTime = performance.now();
+                    performance.measure('SpeechRecognition (TFTT)', 'speech-recognition-start', 'speech-recognition-first-token');
                 }
                 
                 fullTranscript = '';
@@ -264,7 +275,11 @@ ${phrasesCode}
             };
 
             const updateMetricsArea = () => {
-                if (endTime === 0) endTime = performance.now();
+                if (endTime === 0) {
+                    performance.mark('speech-recognition-end');
+                    endTime = performance.now();
+                    performance.measure('SpeechRecognition (end to end)', 'speech-recognition-start', 'speech-recognition-end');
+                }
                 
                 const coldStartMs = firstTokenTime ? (firstTokenTime - startTime).toFixed(2) : 0;
                 const e2eMs = (endTime - startTime).toFixed(2);
@@ -323,11 +338,11 @@ ${phrasesCode}
             audioSource.addEventListener('pause', handleAudioPlaybackEnded);
 
             recognition.onend = () => {
-                endTime = performance.now();
                 renderMetrics();
             };
 
             // The correct way to start recognition with a track is via the start() method.
+            performance.mark('speech-recognition-start');
             recognition.start(audioTrack);
         } catch (e) {
             output.innerHTML = `<p>An execution error occurred: ${e.message}</p>`;
