@@ -114,7 +114,7 @@ h2 {
 }
 
 .button-group button {
-    background-color: #007aff;
+    background-color: AccentColor;
     color: white;
     border: none;
     padding: 12px;
@@ -132,11 +132,11 @@ h2 {
 
 .on-device-buttons button {
     flex: 1; /* Make buttons share space equally */
-    background-color: #5856d6;
+    background-color: AccentColor;
 }
 
 #execute-with-audio-btn {
-    background-color: #34c759;
+    background-color: AccentColor;
 }
 
 .button-group button:hover {
