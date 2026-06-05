@@ -10,6 +10,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const codeDisplay = document.getElementById('code-display');
     const audioSource = document.getElementById('audio-source');
     const executeBtn = document.getElementById('execute-btn');
+    const stopBtn = document.getElementById('stop-btn');
     const checkAvailabilityBtn = document.getElementById('check-availability-btn');
     const installBtn = document.getElementById('install-btn');
     const addPhraseBtn = document.getElementById('add-phrase-btn');
